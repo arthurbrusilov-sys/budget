@@ -680,26 +680,37 @@ function openImport(sheets,fname){
 }
 
 /* ---------- comparison with CBS averages (4-person households) ---------- */
-// Source: CBS Household Expenditure Survey 2021, Table 5 (4 persons). Scaled to 2023 by the change in the national average
-// between the 2021 and 2023 surveys: consumption 15,122→18,088, money expenditure 12,155→14,823, net income 16,649→21,606.
-const fC=18088/15122,fM=14823/12155,fI=21606/16649;
-const CBS={
-  rows:[
-    {n:'סופר ומזון',i:'🛒',c:['c2'],v:(2627-449+634)*fC,note:'מזון כולל פירות וירקות, בלי ארוחות בחוץ'},
-    {n:'דיור – שכירות ומשכנתא',i:'🏠',c:['c1'],v:1148*fC+1599*fM,note:'ממוצע של כל המשפחות, כולל בעלי דירה ללא משכנתא – לכן נמוך ממה שמשלמת משפחה עם משכנתא או בשכירות'},
-    {n:'רכב ותחבורה',i:'🚗',c:['c5'],v:(2401+43)*fC,note:'דלק, ביטוח רכב, תחזוקה, רכישת רכב ותחבורה ציבורית'},
-    {n:'ילדים וחינוך',i:'🧸',c:['c6'],v:1295*fC,note:'שירותי חינוך: גנים, צהרונים, חוגים ושכר לימוד'},
-    {n:'חשבונות הבית',i:'💡',c:['c3'],v:(176+502+500)*fC,note:'חשמל, גז, מים וארנונה'},
-    {n:'מסעדות ובילויים',i:'🍽️',c:['c9'],v:(449+298+201)*fC,note:'ארוחות בחוץ, תרבות ובידור, נופש וטיולים בארץ'},
-    {n:'בריאות',i:'💊',c:['c7'],v:(1098-401)*fC,note:'ללא ביטוחי בריאות'},
-    {n:'קניות לבית',i:'🛋️',c:['c11'],v:753*fC,note:'ריהוט, מוצרי חשמל וכלי בית'},
-    {n:'ביגוד והנעלה',i:'👕',c:['c10'],v:671*fC},
-    {n:'תקשורת',i:'📱',c:['c4'],v:(353+72)*fC,note:'טלפון, אינטרנט וטלוויזיה'},
-    {n:'חופשות בחו"ל',i:'✈️',c:['c13'],v:227*fC},
-  ],
-  income:21238*fI, spend:(14663+1599)*fM,
-};
-CBS.left=CBS.income-CBS.spend;
+// Source: CBS Household Expenditure Survey 2021 (publication 1924).
+//  B4  = Table 5, households of 4 persons (NIS/month, 2021).
+//  DEC = Table 2, deciles by net money income per standard person (index 0 = decile 1 … 9 = decile 10, 10 = all households).
+//  A decile's benchmark = 4-person value × (decile value / all-households value) for the same item.
+//  CPI_F = CPI Oct 2026 / CPI 2021 average (chained across the 2020, 2022 and 2024 bases; CBS series 120010).
+const CPI_F=1.1797,CPI_LBL='אוקטובר 2026';
+const B4={NI:21238,ME:14663,MO:1599,F:2627,M:449,V:634,R:1148,W:176,E:502,A:500,FU:753,CL:671,H:1098,HI:401,ED:1295,CU:298,RE:201,CI:72,PT:43,TA:227,VE:2401,PO:353};
+const DEC={NI:[4097, 6720, 8842, 11532, 13599, 16054, 18805, 22347, 25914, 38551, 16649],ME:[8108, 8049, 9514, 10406, 10564, 12024, 13229, 14816, 15450, 19380, 12155],MO:[268, 347, 477, 567, 774, 1005, 1180, 1256, 1698, 2365, 994],T:[10061, 10135, 11603, 12595, 13223, 15130, 16469, 18483, 19396, 24118, 15122],F:[1738, 1909, 1967, 2191, 2151, 2266, 2378, 2405, 2582, 2827, 2241],M:[183, 183, 213, 221, 267, 325, 498, 444, 595, 768, 370],V:[481, 520, 571, 550, 570, 588, 591, 635, 638, 691, 583],R:[794, 741, 1091, 1146, 1079, 1053, 1121, 1173, 1363, 1240, 1080],W:[131, 143, 131, 146, 139, 149, 149, 158, 161, 194, 150],E:[375, 353, 381, 396, 416, 420, 445, 473, 452, 526, 424],A:[251, 236, 284, 327, 362, 426, 489, 538, 558, 701, 417],FU:[316, 357, 438, 504, 508, 625, 623, 812, 780, 1045, 601],CL:[354, 436, 475, 484, 502, 482, 557, 602, 620, 667, 518],H:[528, 656, 723, 765, 784, 948, 954, 1246, 1231, 1836, 967],HI:[138, 174, 202, 251, 318, 397, 418, 509, 537, 697, 364],ED:[670, 464, 740, 707, 687, 941, 928, 1045, 1003, 993, 818],CU:[null, null, 119, null, null, null, 229, null, 464, 530, 286],RE:[34, 36, 73, 95, 96, 134, 188, 243, 264, 406, 157],PT:[98, 71, 55, 45, 47, 37, 48, 51, 35, 35, 52],TA:[null, null, 140, 77, null, null, null, 276, 304, 552, 213],VE:[666, 584, 900, 1085, 1236, 1595, 2054, 2407, 2489, 3164, 1618],PO:[209, 238, 234, 247, 285, 276, 358, 328, 348, 349, 287]};
+const DEC_LIM=[2118,2911,3728,4579,5489,6504,7628,9186,11650]; // upper limit per standard person, 2021
+const STD4=3.2; // standard persons in a 4-person household
+function ratio(k,d){if(!d)return 1;let a=DEC[k],v=a&&a[d-1],t=a&&a[10];if(v==null){v=DEC.T[d-1];t=DEC.T[10]}return v/t}
+const bval=(parts,d)=>parts.reduce((s,[k,sg])=>s+sg*B4[k]*ratio(k,d),0)*CPI_F;
+const CBS_ROWS=[
+  {n:'סופר ומזון',i:'🛒',c:['c2'],p:[['F',1],['M',-1],['V',1]],note:'מזון כולל פירות וירקות, בלי ארוחות בחוץ'},
+  {n:'דיור – שכירות ומשכנתא',i:'🏠',c:['c1'],p:[['R',1],['MO',1]],note:'ממוצע של כל המשפחות, כולל בעלי דירה ללא משכנתא – לכן נמוך ממה שמשלמת משפחה עם משכנתא או בשכירות'},
+  {n:'רכב ותחבורה',i:'🚗',c:['c5'],p:[['VE',1],['PT',1]],note:'דלק, ביטוח רכב, תחזוקה, רכישת רכב ותחבורה ציבורית'},
+  {n:'ילדים וחינוך',i:'🧸',c:['c6'],p:[['ED',1]],note:'שירותי חינוך: גנים, צהרונים, חוגים ושכר לימוד'},
+  {n:'חשבונות הבית',i:'💡',c:['c3'],p:[['W',1],['E',1],['A',1]],note:'חשמל, גז, מים וארנונה'},
+  {n:'מסעדות ובילויים',i:'🍽️',c:['c9'],p:[['M',1],['CU',1],['RE',1]],note:'ארוחות בחוץ, תרבות ובידור, נופש וטיולים בארץ'},
+  {n:'בריאות',i:'💊',c:['c7'],p:[['H',1],['HI',-1]],note:'ללא ביטוחי בריאות'},
+  {n:'קניות לבית',i:'🛋️',c:['c11'],p:[['FU',1]],note:'ריהוט, מוצרי חשמל וכלי בית'},
+  {n:'ביגוד והנעלה',i:'👕',c:['c10'],p:[['CL',1]]},
+  {n:'תקשורת',i:'📱',c:['c4'],p:[['PO',1],['CI',1]],note:'טלפון, אינטרנט וטלוויזיה'},
+  {n:'חופשות בחו"ל',i:'✈️',c:['c13'],p:[['TA',1]]},
+];
+function bench(d){const b={d,rows:CBS_ROWS.map(r=>({...r,v:bval(r.p,d)})),income:bval([['NI',1]],d),spend:bval([['ME',1],['MO',1]],d)};b.left=b.income-b.spend;return b}
+const myDecile=()=>D.decile===undefined?8:+D.decile;
+const decRange=d=>{const lo=d>1?DEC_LIM[d-2]*STD4*CPI_F:0,hi=d<10?DEC_LIM[d-1]*STD4*CPI_F:0;const r=x=>money(Math.round(x/100)*100);return d===1?'עד '+r(hi):d===10?'מעל '+r(lo):r(lo)+'–'+r(hi)};
+const decOf=inc=>{const p=inc/STD4/CPI_F;let d=1;while(d<10&&p>DEC_LIM[d-1])d++;return d};
+const benchLbl=d=>d?`עשירון ${d}`:'ממוצע ארצי';
+
 function famStats(n){
   const months=[];for(let i=0;i<n;i++)months.push(addMonth(UI.month,-i));
   const used=months.filter(m=>monthTx(m).length);const k=used.length;
@@ -723,39 +734,47 @@ function cmpRow(icon,name,fam,avg,note,goodHigh){
 }
 function cmpCard(){
   const f=famStats(3);if(!f.k)return'';
-  const food=CBS.rows[0],home=CBS.rows[1];
+  const B=bench(myDecile()),food=B.rows[0],home=B.rows[1];
   const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
   const rate=x=>f.inc?Math.round(x/f.inc*100)+'%':'—';
-  return `<div class="card"><h2>📊 אנחנו מול משפחה ממוצעת <button class="linkbtn" data-act="compare">להשוואה המלאה</button></h2>
-   <p class="note" style="margin:-4px 0 6px">משפחה בת 4 נפשות בישראל · ${f.k>1?`ממוצע ${f.k} החודשים האחרונים`:'החודש'}</p>
+  return `<div class="card"><h2>📊 אנחנו מול משפחות דומות <button class="linkbtn" data-act="compare">להשוואה המלאה</button></h2>
+   <p class="note" style="margin:-4px 0 6px">משפחות של 4 נפשות · ${benchLbl(B.d)} · ${f.k>1?`ממוצע ${f.k} החודשים האחרונים`:'החודש'}</p>
    ${cmpRow(food.i,food.n,fv(food),food.v)}
    ${cmpRow(home.i,home.n,fv(home),home.v)}
-   ${f.inc?cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),CBS.left,`אצלנו ${rate(f.left)} מההכנסה · בממוצע ${Math.round(CBS.left/CBS.income*100)}%`,true):''}
+   ${f.inc?cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),B.left,`אצלנו ${rate(f.left)} מההכנסה · בממוצע ${Math.round(B.left/B.income*100)}%`,true):''}
   </div>`;
 }
 function openCompare(){
   const st={n:3};
   const draw=sh=>{
-    const f=famStats(st.n);const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
+    const f=famStats(st.n),B=bench(myDecile());const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
+    const sug=famStats(12);const sd=sug.inc?decOf(sug.inc):0;
+    sh.querySelector('#cmp_sug').innerHTML=sd?`לפי ההכנסה נטו שרשמתם (${money(sug.inc)} בחודש בממוצע) אתם ב<b>עשירון ${sd}</b>.${sd!==B.d?` <button class="linkbtn" data-act="setdec" data-v="${sd}">לבחור עשירון ${sd}</button>`:''}`:'';
     sh.querySelector('#cmpbody').innerHTML=!f.k?'<div class="empty"><div class="big">📭</div>אין עדיין נתונים לתקופה הזו</div>':`
-     <p class="note">${st.n===1?monthName(UI.month):`ממוצע חודשי של ${f.k} חודשים עם נתונים, עד ${monthName(UI.month)}`}</p>
+     <p class="note">${st.n===1?monthName(UI.month):`ממוצע חודשי של ${f.k} חודשים עם נתונים, עד ${monthName(UI.month)}`} · מול ${benchLbl(B.d)}</p>
      <div class="card" style="background:var(--bg);box-shadow:none">
-      ${cmpRow('💰','הכנסה נטו',f.inc,CBS.income,'',true)}
-      ${cmpRow('🧾','סך ההוצאות',f.exp,CBS.spend,'כולל החזר משכנתא, בלי הפקדות לחיסכון')}
-      ${cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),CBS.left,f.inc?`אצלנו ${Math.round(f.left/f.inc*100)}% מההכנסה · בממוצע ${Math.round(CBS.left/CBS.income*100)}%`:'',true)}
+      ${cmpRow('💰','הכנסה נטו',f.inc,B.income,'',true)}
+      ${cmpRow('🧾','סך ההוצאות',f.exp,B.spend,'כולל החזר משכנתא, בלי הפקדות לחיסכון')}
+      ${cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),B.left,f.inc?`אצלנו ${Math.round(f.left/f.inc*100)}% מההכנסה · בממוצע ${Math.round(B.left/B.income*100)}%`:'',true)}
      </div>
      <div class="daylabel">לפי קטגוריה</div>
-     ${CBS.rows.map(r=>cmpRow(r.i,r.n,fv(r),r.v,r.note)).join('')}`;
+     ${B.rows.map(r=>cmpRow(r.i,r.n,fv(r),r.v,r.note)).join('')}`;
   };
-  openSheet(`<h3>אנחנו מול הממוצע<button data-close>✕</button></h3>
-   <p class="note" style="margin-top:0">השוואה להוצאה החודשית הממוצעת של משק בית בן 4 נפשות בישראל.</p>
+  const opts=[0,1,2,3,4,5,6,7,8,9,10].map(d=>`<option value="${d}" ${d===myDecile()?'selected':''}>${d?`עשירון ${d} · הכנסה נטו ${decRange(d)}`:'ממוצע ארצי (כל המשפחות)'}</option>`).join('');
+  openSheet(`<h3>אנחנו מול משפחות דומות<button data-close>✕</button></h3>
+   <p class="note" style="margin-top:0">השוואה להוצאה החודשית הממוצעת של משק בית בן 4 נפשות בישראל, במחירי ${CPI_LBL}.</p>
+   <label class="f">להשוות מול</label><select id="cmp_dec">${opts}</select>
+   <p class="note" id="cmp_sug"></p>
+   <p class="note">העשירון נקבע לפי ההכנסה נטו של משק הבית (לפי טווחי ההכנסה למשפחה של 4 נפשות שברשימה). אשכול חברתי-כלכלי 8 מתאים בדרך כלל לעשירון 7–8.</p>
    ${segHTML('n',[['1','החודש'],['3','3 חודשים'],['12','שנה']],'3')}
-   <div class="keys" style="margin:10px 0 0"><span><b style="background:var(--brand)"></b>אנחנו</span><span><b style="background:var(--muted)"></b>ממוצע ארצי</span></div>
+   <div class="keys" style="margin:10px 0 0"><span><b style="background:var(--brand)"></b>אנחנו</span><span><b style="background:var(--muted)"></b>ממוצע</span></div>
    <div id="cmpbody"></div>
-   <p class="note" style="margin-top:16px">מקור: הלמ"ס, סקר הוצאות משק הבית 2021 (לוח 5, משקי בית של 4 נפשות), מותאם לרמת 2023 לפי השינוי בממוצע הארצי בסקר 2023. מאז עלו המחירים בעוד כמה אחוזים. הנתון הוא לכל משקי הבית בני 4 נפשות, לא רק זוג עם 2 ילדים. ההשוואה תלויה בכך שהתנועות שלכם מסווגות לקטגוריות המתאימות.</p>`,sh=>{
-    wireSegs(sh,st,()=>{st.n=+st.n;draw(sh)});draw(sh)});
+   <p class="note" style="margin-top:16px">מקור: הלמ"ס, סקר הוצאות משק הבית 2021 – לוח 5 (משקי בית של 4 נפשות) ולוח 2 (עשירונים לפי הכנסה נטו לנפש סטנדרטית). ההתאמה לעשירון: הנתון למשפחה של 4 נפשות כפול היחס בין העשירון לממוצע בכל סעיף. כל הסכומים צמודים למדד המחירים לצרכן (${CPI_LBL} – עלייה של ${Math.round((CPI_F-1)*1000)/10}% מאז ממוצע 2021). הנתון הוא לכל משקי הבית בני 4 נפשות, לא רק זוג עם 2 ילדים, וההשוואה תלויה בכך שהתנועות שלכם מסווגות לקטגוריות המתאימות.</p>`,sh=>{
+    wireSegs(sh,st,()=>{st.n=+st.n;draw(sh)});
+    sh.querySelector('#cmp_dec').addEventListener('change',e=>{D.decile=+e.target.value;save();draw(sh);renderView()});
+    sh.addEventListener('click',e=>{const b=e.target.closest('[data-act=setdec]');if(!b)return;e.stopPropagation();D.decile=+b.dataset.v;save();sh.querySelector('#cmp_dec').value=b.dataset.v;draw(sh);renderView()});
+    draw(sh)});
 }
-
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const v=e.target.closest('[data-view]');if(v&&!e.target.closest('.sheet')){UI.view=v.dataset.view;if(UI.view!=='tx')UI.fcat=null;render();scrollTo(0,0);return}
