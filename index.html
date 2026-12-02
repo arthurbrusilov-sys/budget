@@ -762,6 +762,7 @@ function openCompare(){
       ${cmpRow('💰','הכנסה נטו',f.inc,B.income,'',true)}
       ${cmpRow('🧾','סך ההוצאות',f.exp,B.spend,'כולל החזר משכנתא, בלי הפקדות לחיסכון')}
       ${cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),B.left,f.inc?`אצלנו ${Math.round(f.left/f.inc*100)}% מההכנסה · בממוצע ${Math.round(B.left/B.income*100)}%`:'',true)}
+      <p class="note" style="margin:8px 0 0">💡 הכנסה נטו = אחרי מס הכנסה, ביטוח לאומי ומס בריאות, אבל לפני הפקדות לפנסיה. את ההפקדות לפנסיה, קרן השתלמות וקופת גמל רשמו בקטגוריה "חיסכון והשקעות" – הן נספרות כחיסכון ולא כהוצאה, בדיוק כמו בנתוני הלמ"ס.</p>
      </div>
      <div class="daylabel">לפי קטגוריה</div>
      ${B.rows.map(r=>cmpRow(r.i,r.n,fv(r),r.v,r.note)).join('')}`;
