@@ -109,6 +109,15 @@ label.f{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:1
 .budrow .sub{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
 .budin{width:110px!important;padding:7px 9px!important;text-align:left;direction:ltr;font-size:15px!important}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.imp{align-items:flex-start}
+.imp input[type=checkbox]{width:20px;height:20px;margin-top:3px;flex:none;accent-color:var(--brand)}
+.imp .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;max-width:45%}
+.imp select{width:auto;max-width:100%;padding:4px 6px;font-size:13px;border-radius:8px}
+.imp.off{opacity:.5}
+.map{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.map select{padding:8px 10px;font-size:14px}
+.tag.warn{background:#fef3c7;color:#92400e}
+.btn:disabled{opacity:.5}
 .tag{font-size:11px;background:var(--brand-weak);color:var(--brand);border-radius:6px;padding:1px 6px;margin-inline-start:4px;font-weight:600}
 </style>
 </head>
@@ -133,6 +142,7 @@ label.f{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:1
 <div class="sheet" id="sheet" hidden></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="importfile" accept=".json,application/json" hidden>
+<input type="file" id="xlsfile" accept=".xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
 
 <script>
 'use strict';
@@ -171,11 +181,12 @@ const DEFAULT_CATS=[
 function defaultState(){return{schema:1,
   categories:DEFAULT_CATS.map((c,i)=>({id:'c'+(i+1),name:c[0],icon:c[1],type:c[2],budget:0,order:i,updatedAt:0})),
   members:[{id:'m1',name:'',updatedAt:0},{id:'m2',name:'',updatedAt:0}],
-  tx:[],recurring:[]}}
+  tx:[],recurring:[],rules:[]}}
 let S, D; // S = shared data (synced), D = device-only prefs
 function load(){
   try{S=JSON.parse(localStorage.getItem(LS_KEY))}catch(e){S=null}
   if(!S||!S.schema)S=defaultState();
+  S.rules=S.rules||[];
   try{D=JSON.parse(localStorage.getItem(LOCAL_KEY))||{}}catch(e){D={}}
 }
 function save(){
@@ -210,7 +221,7 @@ function mergeList(a=[],b=[]){const m=new Map(a.map(x=>[x.id,x]));let added=0,up
   return{list:[...m.values()],added,updated}}
 function mergeIn(inc){
   let added=0,updated=0;
-  for(const k of ['categories','members','tx','recurring']){const r=mergeList(S[k],inc[k]);S[k]=r.list;
+  for(const k of ['categories','members','tx','recurring','rules']){const r=mergeList(S[k],inc[k]);S[k]=r.list;
     if(k==='tx'){added=r.added;updated+=r.updated}else updated+=r.updated+r.added}
   return{added,updated}}
 async function exportSync(){
@@ -354,6 +365,9 @@ function viewSettings(){
   return `
   <div class="card"><h2>👨‍👩 בני הבית <button class="linkbtn" data-act="setup">עריכה</button></h2>
     ${mem.map(m=>`<div class="setrow"><span>${esc(m.name||'—')}</span>${D.me===m.id?'<span class="tag">זה הטלפון שלי</span>':''}</div>`).join('')}</div>
+  <div class="card"><h2>📊 ייבוא מאקסל</h2>
+    <p class="note" style="margin-top:0">טעינת קובץ אקסל או CSV – למשל פירוט חיובים מחברת האשראי (מקס, כאל, ישראכרט) או תנועות מהבנק. האפליקציה מזהה את העמודות, משייכת קטגוריות אוטומטית ולא מייבאת פעמיים את אותה תנועה.</p>
+    <button class="btn" data-act="xls">📊 בחירת קובץ אקסל</button></div>
   <div class="card"><h2>🔄 סנכרון בין הטלפונים</h2>
     <p class="note" style="margin-top:0">הנתונים נשמרים רק על המכשיר. כדי לסנכרן: אחד שולח קובץ (למשל בוואטסאפ), והשני פותח את האפליקציה ובוחר "קבלת קובץ". המיזוג חכם – לא נוצרות כפילויות. מומלץ לסנכרן בשני הכיוונים פעם בכמה ימים.</p>
     <button class="btn" data-act="export">📤 שליחת הנתונים שלי</button>
@@ -411,6 +425,7 @@ function openTx(id){
       if(!st.catId)return toast('נא לבחור קטגוריה');
       st.amount=Math.round(amt*100)/100;st.date=sh.querySelector('#f_date').value||todayStr();st.method=sh.querySelector('#f_method').value;
       st.note=sh.querySelector('#f_note').value.trim();D.lastMethod=st.method;
+      if(st.src==='xls'&&st.srcKey&&st.catId!==(S.tx.find(x=>x.id===st.id)||{}).catId)learnRule(st.srcKey,st.catId);
       upsert(S.tx,st);closeSheet();UI.month=st.date.slice(0,7);render();toast(id?'התנועה עודכנה':'נשמר ✓')};
     const del=sh.querySelector('#f_del');if(del)del.onclick=()=>{if(!confirm('למחוק את התנועה?'))return;upsert(S.tx,{id:st.id,deleted:true,date:st.date});closeSheet();render();toast('נמחק')};
   });
@@ -481,6 +496,177 @@ function openSetup(){
   });
 }
 
+/* ---------- Excel import ---------- */
+const hash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return(4294967296*(2097151&h2)+(h1>>>0)).toString(36)};
+const normKey=d=>String(d||'').toLowerCase().replace(/[‎‏"'׳״]/g,'').replace(/[\d#*\/\\.\-_:]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+// keyword → category (default category ids). Checked in order, against the description and the file's own category column.
+const KW=[
+ ['c7',['סופר-פארם','סופר פארם','super-pharm','פארם','מכבי','כללית','מאוחדת','לאומית','רופא','מרפא','בית מרקחת','אופטיק','שיניים','רפואה','בריאות']],
+ ['c1',['משכנתא','שכר דירה','שכ"ד','שכירות']],
+ ['c8',['ביטוח','הראל','מגדל','הפניקס','כלל ','מנורה','איילון','ווישור','ליברה']],
+ ['c2',['שופרסל','רמי לוי','ויקטורי','יוחננוף','אושר עד','טיב טעם','יינות ביתן','חצי חינם','קרפור','carrefour','am:pm','מגה בעיר','סופרמרקט','סופר ','מכולת','מאפי','ירקות','פירות','קצביה','מעדני','מזון','מרכול']],
+ ['c9',['מסעד','קפה','ארומה','קופיקס','cofix','וולט','wolt','תן ביס','10bis','משלוחה','פיצה','בורגר','מקדונלד','mcdonald','סושי','פאב','קולנוע','סינמה','יס פלאנט','לב סינמה','תיאטרון','הופעה','בילוי','פנאי']],
+ ['c5',['פז ','דלק','סונול','דור אלון','ten ','yellow','חניון','חניה','פנגו','pango','סלופארק','רב קו','רב-קו','רכבת','אגד','מוסך','צמיג','gett','יאנגו','כביש 6','נתיבי','רכב','תחבורה','ליסינג','טסט']],
+ ['c4',['סלקום','cellcom','פרטנר','partner','פלאפון','הוט ','hot ','בזק','yes ','גולן טלקום','אקספון','תקשורת','netflix','נטפליקס','spotify','ספוטיפיי','apple.com','icloud','google','youtube','disney']],
+ ['c3',['חברת החשמל','חשמל לישראל','מי ','תאגיד מים','ארנונה','עיריי','עירית','מועצה','סופרגז','אמישראגז','פזגז','ועד בית']],
+ ['c6',['גן ','גנון','צהרון','בית ספר','חוג','טויס','toys','שילב','חינוך','ילדים','צעצוע','מעון']],
+ ['c10',['זארה','zara','h&m','קסטרו','castro','פוקס','fox ','גולף','רנואר','אמריקן איגל','טרמינל','נעלי','shein','שיין','אופנה','ביגוד','הלבשה','הנעלה']],
+ ['c11',['איקאה','ikea','ace ','הום סנטר','אייס','ביתילי','מחסני חשמל','ksp','באג','אלקטרה','עיצוב הבית','ריהוט','כלי בית','מחשבים','מוצרי חשמל','aliexpress','amazon','אמזון']],
+ ['c13',['אל על','el al','ישראייר','ארקיע','booking','airbnb','מלון','hotel','טיסה','תיירות','נופש','wizz','ryanair','easyjet']],
+ ['c12',['מתנה','מתנות','פרחים','אירועים']],
+ ['c14',['חיסכון','פיקדון','פקדון','השקעה','קופת גמל','קרן השתלמות']],
+];
+const KW_INC=[['c16',['משכורת','שכר','salary']],['c17',['ביטוח לאומי','קצבת','קצבה']]];
+const catAlive=id=>{const c=S.categories.find(x=>x.id===id);return c&&!c.deleted?id:null};
+function kwMatch(text,table){const t=' '+String(text||'').toLowerCase()+' ';for(const[id,ws]of table)if(ws.some(w=>t.includes(w))&&catAlive(id))return id;return null}
+function learnRule(key,catId){if(!key)return;const id='k_'+hash(key);upsert(S.rules,{id,key,catId})}
+function guessCat(desc,srcCat,type,over){
+  const key=normKey(desc);
+  if(over[key])return over[key];
+  const r=live(S.rules).find(x=>x.key===key);if(r&&catAlive(r.catId)&&cat(r.catId).type===type)return r.catId;
+  if(type==='income')return kwMatch(desc,KW_INC)||catAlive('c18')||(cats('income')[0]||{}).id;
+  return kwMatch(desc,KW)||kwMatch(srcCat,KW)||catAlive('c15')||(cats('expense').slice(-1)[0]||{}).id;
+}
+function parseDate(v){
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate());
+  if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
+  const s=String(v||'').replace(/[‎‏]/g,'').trim();let m,y,mo,d;
+  if(m=s.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/)){y=+m[1];mo=+m[2];d=+m[3]}
+  else if(m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/)){d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000}
+  else return null;
+  if(mo<1||mo>12||d<1||d>31||y<1990||y>2100)return null;return y+'-'+pad(mo)+'-'+pad(d);
+}
+function parseAmt(v){
+  if(typeof v==='number')return v;
+  let s=String(v||'').replace(/[‎‏\s₪,]|ש"ח|nis|ils/gi,'');if(!s)return NaN;
+  let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+  if(s.endsWith('-')){neg=true;s=s.slice(0,-1)}
+  if(!/^[-+]?\d*\.?\d+$/.test(s))return NaN;const n=parseFloat(s);return neg?-n:n;
+}
+const colLetter=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+
+let XLSXReady=null;
+function loadXLSX(){return XLSXReady||(XLSXReady=new Promise((res,rej)=>{if(window.XLSX)return res();const s=document.createElement('script');s.src='xlsx.full.min.js';
+  s.onload=res;s.onerror=()=>{XLSXReady=null;rej(new Error('load'))};document.head.appendChild(s)}))}
+$('#xlsfile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;toast('קורא את הקובץ...');
+  try{await loadXLSX();
+    const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array',cellDates:false,codepage:1255});
+    const sheets=wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:'',blankrows:false})})).filter(s=>s.rows.length>1);
+    if(!sheets.length)return toast('לא נמצאו נתונים בקובץ');
+    openImport(sheets,f.name);
+  }catch(err){console.error(err);toast(err.message==='load'?'נדרש חיבור לאינטרנט בפעם הראשונה':'לא הצלחתי לקרוא את הקובץ')}
+});
+
+function detectLayout(rows){
+  const L={header:-1,date:-1,desc:-1,amt:-1,credit:-1,src:-1};
+  const has=(c,ws)=>ws.some(w=>String(c).toLowerCase().includes(w));
+  for(let i=0;i<Math.min(40,rows.length);i++){const r=rows[i].map(c=>String(c).trim());
+    if(r.some(c=>has(c,['תאריך','date']))&&r.some(c=>has(c,['סכום','חיוב','חובה','amount','debit']))){L.header=i;break}}
+  if(L.header>=0){const h=rows[L.header].map(c=>String(c).trim());
+    const find=(...groups)=>{for(const ws of groups){const i=h.findIndex(c=>c&&has(c,ws));if(i>=0)return i}return -1};
+    L.date=find(['תאריך עסקה','תאריך רכישה'],['תאריך ערך','תאריך'],['date']);
+    L.desc=find(['בית העסק','בית עסק'],['תיאור','פרטים','הפעולה','אסמכתא תיאור'],['שם','description','merchant','details']);
+    const debit=h.findIndex(c=>c&&has(c,['חובה','debit'])&&!has(c,['יתרה']));
+    const credit=h.findIndex(c=>c&&has(c,['זכות','credit'])&&!has(c,['יתרה','כרטיס']));
+    if(debit>=0&&credit>=0){L.amt=debit;L.credit=credit}
+    else L.amt=find(['סכום חיוב','סכום לחיוב'],['סכום בש"ח','סכום'],['חיוב'],['amount']);
+    L.src=find(['קטגוריה','ענף','סוג עסק'],['category']);
+  }
+  // fallback: detect by content
+  const body=rows.slice(L.header+1,L.header+60),ncol=Math.max(...rows.map(r=>r.length));
+  const score=f=>{const sc=[];for(let c=0;c<ncol;c++)sc[c]=body.filter(r=>f(r[c])).length;return sc};
+  const best=(sc,ex)=>{let bi=-1,bv=0;sc.forEach((v,i)=>{if(v>bv&&!ex.includes(i)){bv=v;bi=i}});return bi};
+  if(L.date<0)L.date=best(score(v=>parseDate(v)),[]);
+  if(L.amt<0)L.amt=best(score(v=>{const n=parseAmt(v);return !isNaN(n)&&n!==0}),[L.date]);
+  if(L.desc<0)L.desc=best(score(v=>typeof v==='string'&&/[a-zא-ת]{2}/i.test(v)),[L.date,L.amt]);
+  return L;
+}
+
+function openImport(sheets,fname){
+  const st={sheet:sheets.reduce((b,s,i)=>s.rows.length>sheets[b].rows.length?i:b,0),over:{},skip:{},memberId:D.me||'joint',method:'אשראי',mode:null};
+  const initSheet=()=>{st.rows=sheets[st.sheet].rows;Object.assign(st,detectLayout(st.rows));st.mode=null;st.skip={};st.ncol=Math.max(...st.rows.map(r=>r.length))};
+  initSheet();
+  const build=()=>{
+    const out=[],seen={},existing=new Set(S.tx.map(t=>t.id));
+    const manual=new Set(live(S.tx).filter(t=>t.src!=='xls').map(t=>t.date+'|'+(+t.amount).toFixed(2)));
+    for(let i=st.header+1;i<st.rows.length;i++){const r=st.rows[i];
+      const date=parseDate(r[st.date]);if(!date)continue;
+      let a=parseAmt(r[st.amt]),type;
+      if(st.credit>=0){const c=parseAmt(r[st.credit]);if(!(Math.abs(a)>0)&&Math.abs(c)>0){a=Math.abs(c);type='income'}else{a=Math.abs(a);type='expense'}}
+      if(!(Math.abs(a)>0))continue;
+      out.push({i,date,a,type,desc:String(r[st.desc]??'').replace(/\s+/g,' ').trim(),src:st.src>=0?String(r[st.src]??''):''});
+    }
+    if(st.credit<0){
+      if(!st.mode)st.mode=out.filter(x=>x.a<0).length>out.length*.4?'bank':'card';
+      for(const x of out){const neg=x.a<0;x.type=(st.mode==='bank')===neg?'expense':'income';x.a=Math.abs(x.a)}
+    }
+    for(const x of out){const base=x.date+'|'+x.a.toFixed(2)+'|'+normKey(x.desc);seen[base]=(seen[base]||0)+1;
+      x.id='x_'+hash(base+'|'+seen[base]);x.key=normKey(x.desc);
+      x.status=existing.has(x.id)?'dup':manual.has(x.date+'|'+x.a.toFixed(2))?'maybe':'new';
+      x.on=st.skip[x.id]!==undefined?!st.skip[x.id]:x.status==='new';
+      x.catId=guessCat(x.desc,x.src,x.type,st.over);
+    }
+    return out;
+  };
+  const colOpts=(sel,opt)=>(opt?`<option value="-1">— ללא —</option>`:'')+Array.from({length:st.ncol},(_,c)=>{const h=st.header>=0?String(st.rows[st.header][c]??'').trim():'';
+    return `<option value="${c}" ${c===sel?'selected':''}>${esc(h||'עמודה '+colLetter(c))}</option>`}).join('');
+  const catOpts=(type,sel)=>cats(type).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.icon+' '+c.name)}</option>`).join('');
+  const body=sh=>{
+    const list=build();st.list=list;
+    const on=list.filter(x=>x.on&&x.status!=='dup');const exp=on.filter(x=>x.type==='expense').reduce((s,x)=>s+x.a,0),inc=on.filter(x=>x.type==='income').reduce((s,x)=>s+x.a,0);
+    const dups=list.filter(x=>x.status==='dup').length;
+    sh.querySelector('#imp_mode').style.display=st.credit>=0?'none':'';
+    sh.querySelector('#imp_mode').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.mode));
+    sh.querySelector('#imp_go').textContent=on.length?`ייבוא ${on.length} תנועות`:'אין תנועות לייבוא';
+    sh.querySelector('#imp_go').disabled=!on.length;
+    sh.querySelector('#impbody').innerHTML=`
+      <p class="note">נמצאו ${list.length} תנועות${dups?` · ${dups} כבר יובאו בעבר`:''} · נבחרו: <span class="exp">הוצאות ${money(exp)}</span>${inc?` · <span class="inc">הכנסות ${money(inc)}</span>`:''}</p>
+      ${list.length?'<p class="note">שינוי קטגוריה לבית עסק חל על כל התנועות שלו – והאפליקציה תזכור אותו לפעם הבאה.</p>':'<div class="empty">לא נמצאו שורות עם תאריך וסכום. בדקו את בחירת העמודות למעלה.</div>'}
+      <div>${list.map((x,n)=>`<div class="row imp ${x.on&&x.status!=='dup'?'':'off'}">
+        <input type="checkbox" data-n="${n}" ${x.on&&x.status!=='dup'?'checked':''} ${x.status==='dup'?'disabled':''}>
+        <div class="mid"><div class="t1">${esc(x.desc||'—')}</div><div class="t2">${x.date.split('-').reverse().join('/')}${x.status==='dup'?'<span class="tag">כבר יובא</span>':x.status==='maybe'?'<span class="tag warn">ייתכן שהוזן ידנית</span>':''}</div></div>
+        <div class="rt"><div class="amt ${x.type==='income'?'inc':''}">${x.type==='income'?'+':''}${money(x.a,1)}</div>
+        <select data-k="${n}">${catOpts(x.type,x.catId)}</select></div></div>`).join('')}</div>`;
+  };
+  openSheet(`<h3>ייבוא מאקסל<button data-close>✕</button></h3>
+    <p class="note" style="margin-top:0">📄 ${esc(fname)}</p>
+    ${sheets.length>1?`<label class="f">גיליון</label><select id="imp_sheet">${sheets.map((s,i)=>`<option value="${i}" ${i===st.sheet?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+    <div class="map" id="imp_map"></div>
+    <label class="f">איך מופיעים הסכומים בקובץ?</label>
+    <div class="seg" id="imp_mode"><button type="button" data-v="card">חיובי = הוצאה (אשראי)</button><button type="button" data-v="bank">שלילי = הוצאה (בנק)</button></div>
+    <div class="two"><div><label class="f">של מי ההוצאות</label><select id="imp_member">${memberOpts().map(([v,l])=>`<option value="${v}" ${v===st.memberId?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div><label class="f">אמצעי תשלום</label><select id="imp_method">${METHODS.map(m=>`<option ${m===st.method?'selected':''}>${m}</option>`).join('')}</select></div></div>
+    <div id="impbody"></div>
+    <button class="btn" id="imp_go">ייבוא</button>`,sh=>{
+    const drawMap=()=>{sh.querySelector('#imp_map').innerHTML=`
+      <div><label class="f">עמודת תאריך</label><select data-col="date">${colOpts(st.date)}</select></div>
+      <div><label class="f">עמודת תיאור / בית עסק</label><select data-col="desc">${colOpts(st.desc)}</select></div>
+      <div><label class="f">עמודת סכום${st.credit>=0?' (חובה)':''}</label><select data-col="amt">${colOpts(st.amt)}</select></div>
+      <div><label class="f">עמודת זכות (הכנסות)</label><select data-col="credit">${colOpts(st.credit,1)}</select></div>
+      <div style="grid-column:1/-1"><label class="f">עמודת קטגוריה מהקובץ (רשות)</label><select data-col="src">${colOpts(st.src,1)}</select></div>`};
+    drawMap();body(sh);
+    sh.addEventListener('change',e=>{const t=e.target;
+      if(t.id==='imp_sheet'){st.sheet=+t.value;initSheet();drawMap();body(sh)}
+      else if(t.dataset.col){st[t.dataset.col]=+t.value;if(t.dataset.col==='credit'){st.mode=null;drawMap()}st.skip={};body(sh)}
+      else if(t.dataset.n!==undefined){const x=st.list[+t.dataset.n];st.skip[x.id]=!t.checked;t.closest('.imp').classList.toggle('off',!t.checked);body(sh)}
+      else if(t.dataset.k!==undefined){const x=st.list[+t.dataset.k];st.over[x.key]=t.value;body(sh)}
+      else if(t.id==='imp_member')st.memberId=t.value;
+      else if(t.id==='imp_method')st.method=t.value;
+    });
+    sh.querySelector('#imp_mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.v;st.skip={};body(sh)});
+    sh.querySelector('#imp_go').onclick=()=>{
+      const sel=st.list.filter(x=>x.on&&x.status!=='dup');if(!sel.length)return;const t=now();
+      for(const x of sel)S.tx.push({id:x.id,type:x.type,amount:Math.round(x.a*100)/100,catId:x.catId,date:x.date,memberId:st.memberId,method:st.method,note:x.desc,src:'xls',srcKey:x.key,updatedAt:t});
+      for(const[k,c]of Object.entries(st.over))learnRule(k,c);
+      save();const months=sel.map(x=>x.date.slice(0,7)).sort();UI.month=months[months.length-1];UI.view='home';
+      closeSheet();render();toast(`יובאו ${sel.length} תנועות ✓`);
+    };
+  });
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const v=e.target.closest('[data-view]');if(v&&!e.target.closest('.sheet')){UI.view=v.dataset.view;if(UI.view!=='tx')UI.fcat=null;render();scrollTo(0,0);return}
@@ -500,6 +686,7 @@ document.addEventListener('click',e=>{
     case 'export':exportSync();break;
     case 'import':$('#importfile').click();break;
     case 'csv':exportCSV();break;
+    case 'xls':$('#xlsfile').click();break;
     case 'wipe':if(confirm('למחוק את כל הנתונים מהטלפון הזה? מומלץ לשלוח קודם קובץ סנכרון.')&&confirm('בטוח? לא ניתן לבטל.')){localStorage.removeItem(LS_KEY);localStorage.removeItem(LOCAL_KEY);load();render();openSetup()}break;
   }
 });
