@@ -732,9 +732,13 @@ function cmpRow(icon,name,fam,avg,note,goodHigh){
    <div class="bars"><div class="b"><i class="fam" style="width:${fam/mx*100}%"></i></div><div class="b"><i class="avg" style="width:${avg/mx*100}%"></i></div></div>
    <div class="sub"><span>אנחנו: <b>${money(fam)}</b></span><span>ממוצע: <b>${money(avg)}</b></span></div>${note?`<div class="note2">${esc(note)}</div>`:''}</div>`;
 }
+function avgRow(icon,name,v,note){return `<div class="setrow" style="padding:8px 0"><span>${icon} ${esc(name)}${note?`<div class="note2" style="font-size:11.5px;color:var(--muted)">${esc(note)}</div>`:''}</span><b>${money(v)}</b></div>`}
 function cmpCard(){
-  const f=famStats(3);if(!f.k)return'';
-  const B=bench(myDecile()),food=B.rows[0],home=B.rows[1];
+  const f=famStats(3),B=bench(myDecile()),food=B.rows[0],home=B.rows[1];
+  if(!f.k)return `<div class="card"><h2>📊 משפחות דומות לשלכם <button class="linkbtn" data-act="compare">לכל הנתונים</button></h2>
+   <p class="note" style="margin:-4px 0 6px">הוצאה חודשית ממוצעת · 4 נפשות · ${benchLbl(B.d)}</p>
+   ${avgRow(food.i,food.n,food.v)}${avgRow(home.i,home.n,home.v)}${avgRow('🐷','נשאר לחיסכון',B.left,Math.round(B.left/B.income*100)+'% מההכנסה')}
+   <p class="note">כשתוסיפו הכנסות והוצאות, כאן תופיע ההשוואה שלכם מול הממוצע.</p></div>`;
   const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
   const rate=x=>f.inc?Math.round(x/f.inc*100)+'%':'—';
   return `<div class="card"><h2>📊 אנחנו מול משפחות דומות <button class="linkbtn" data-act="compare">להשוואה המלאה</button></h2>
@@ -750,7 +754,9 @@ function openCompare(){
     const f=famStats(st.n),B=bench(myDecile());const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
     const sug=famStats(12);const sd=sug.inc?decOf(sug.inc):0;
     sh.querySelector('#cmp_sug').innerHTML=sd?`לפי ההכנסה נטו שרשמתם (${money(sug.inc)} בחודש בממוצע) אתם ב<b>עשירון ${sd}</b>.${sd!==B.d?` <button class="linkbtn" data-act="setdec" data-v="${sd}">לבחור עשירון ${sd}</button>`:''}`:'';
-    sh.querySelector('#cmpbody').innerHTML=!f.k?'<div class="empty"><div class="big">📭</div>אין עדיין נתונים לתקופה הזו</div>':`
+    sh.querySelector('#cmpbody').innerHTML=!f.k?`<p class="note">עדיין אין לכם נתונים לתקופה הזו – אלה הממוצעים החודשיים של ${benchLbl(B.d)} למשפחה של 4 נפשות. אפשר להיעזר בהם כדי לקבוע תקציב.</p>
+     <div class="card" style="background:var(--bg);box-shadow:none">${avgRow('💰','הכנסה נטו',B.income)}${avgRow('🧾','סך ההוצאות',B.spend,'כולל החזר משכנתא')}${avgRow('🐷','נשאר לחיסכון',B.left,Math.round(B.left/B.income*100)+'% מההכנסה')}</div>
+     <div class="daylabel">לפי קטגוריה</div><div>${B.rows.map(r=>avgRow(r.i,r.n,r.v,r.note)).join('')}</div>`:`
      <p class="note">${st.n===1?monthName(UI.month):`ממוצע חודשי של ${f.k} חודשים עם נתונים, עד ${monthName(UI.month)}`} · מול ${benchLbl(B.d)}</p>
      <div class="card" style="background:var(--bg);box-shadow:none">
       ${cmpRow('💰','הכנסה נטו',f.inc,B.income,'',true)}
