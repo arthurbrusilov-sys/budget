@@ -706,7 +706,7 @@ const CBS_ROWS=[
   {n:'חופשות בחו"ל',i:'✈️',c:['c13'],p:[['TA',1]]},
 ];
 function bench(d){const b={d,rows:CBS_ROWS.map(r=>({...r,v:bval(r.p,d)})),income:bval([['NI',1]],d),spend:bval([['ME',1],['MO',1]],d)};b.left=b.income-b.spend;return b}
-const myDecile=()=>D.decile===undefined?8:+D.decile;
+const myDecile=()=>D.decile===undefined?9:+D.decile;
 const decRange=d=>{const lo=d>1?DEC_LIM[d-2]*STD4*CPI_F:0,hi=d<10?DEC_LIM[d-1]*STD4*CPI_F:0;const r=x=>money(Math.round(x/100)*100);return d===1?'עד '+r(hi):d===10?'מעל '+r(lo):r(lo)+'–'+r(hi)};
 const decOf=inc=>{const p=inc/STD4/CPI_F;let d=1;while(d<10&&p>DEC_LIM[d-1])d++;return d};
 const benchLbl=d=>d?`עשירון ${d}`:'ממוצע ארצי';
@@ -765,7 +765,7 @@ function openCompare(){
    <p class="note" style="margin-top:0">השוואה להוצאה החודשית הממוצעת של משק בית בן 4 נפשות בישראל, במחירי ${CPI_LBL}.</p>
    <label class="f">להשוות מול</label><select id="cmp_dec">${opts}</select>
    <p class="note" id="cmp_sug"></p>
-   <p class="note">העשירון נקבע לפי ההכנסה נטו של משק הבית (לפי טווחי ההכנסה למשפחה של 4 נפשות שברשימה). אשכול חברתי-כלכלי 8 מתאים בדרך כלל לעשירון 7–8.</p>
+   <p class="note">העשירון נקבע לפי ההכנסה נטו של משק הבית (לפי טווחי ההכנסה למשפחה של 4 נפשות שברשימה). </p>
    ${segHTML('n',[['1','החודש'],['3','3 חודשים'],['12','שנה']],'3')}
    <div class="keys" style="margin:10px 0 0"><span><b style="background:var(--brand)"></b>אנחנו</span><span><b style="background:var(--muted)"></b>ממוצע</span></div>
    <div id="cmpbody"></div>
@@ -808,7 +808,7 @@ document.addEventListener('change',e=>{
 });
 
 /* ---------- boot ---------- */
-load();genRecurring();render();
+load();if(!D.decMig){if(D.decile===8)delete D.decile;D.decMig=1;save()}genRecurring();render();
 if(!S.members.some(m=>m.name)||!D.me)openSetup();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){genRecurring();render()}});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
