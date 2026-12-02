@@ -118,6 +118,17 @@ label.f{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:1
 .map select{padding:8px 10px;font-size:14px}
 .tag.warn{background:#fef3c7;color:#92400e}
 .btn:disabled{opacity:.5}
+.cmp{padding:10px 0;border-bottom:1px solid var(--line)}
+.cmp:last-child{border-bottom:0}
+.cmp .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cmp .n{font-weight:600}.cmp .d{font-size:13px;font-weight:600;white-space:nowrap}
+.cmp .bars{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.cmp .b{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.cmp .b i{display:block;height:100%;border-radius:99px}
+.cmp i.fam{background:var(--brand)}.cmp i.avg{background:var(--muted);opacity:.6}
+.cmp .sub{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
+.cmp .sub b{color:var(--text)}
+.cmp .note2{font-size:11.5px;color:var(--muted);margin-top:2px}
 .tag{font-size:11px;background:var(--brand-weak);color:var(--brand);border-radius:6px;padding:1px 6px;margin-inline-start:4px;font-weight:600}
 </style>
 </head>
@@ -313,6 +324,7 @@ function viewHome(){
   <div class="card"><h2>לאן הלך הכסף</h2>
     ${exp?`<div class="donutwrap"><svg viewBox="0 0 42 42" style="transform:scaleX(-1)"><circle r="15.915" cx="21" cy="21" fill="none" stroke="var(--line)" stroke-width="6"/>${segs}</svg><div class="legend">${legend}</div></div>`:'<div class="empty">אין הוצאות החודש</div>'}
   </div>
+  ${cmpCard()}
   <div class="card"><h2>חצי שנה אחרונה</h2><div class="trend">${trend}</div>
     <div class="keys"><span><b style="background:var(--inc)"></b>הכנסות</span><span><b style="background:var(--exp)"></b>הוצאות</span></div></div>
   <div class="card"><h2>תנועות אחרונות ${list.length?'<button class="linkbtn" data-view="tx">לכל התנועות</button>':''}</h2>
@@ -667,6 +679,83 @@ function openImport(sheets,fname){
   });
 }
 
+/* ---------- comparison with CBS averages (4-person households) ---------- */
+// Source: CBS Household Expenditure Survey 2021, Table 5 (4 persons). Scaled to 2023 by the change in the national average
+// between the 2021 and 2023 surveys: consumption 15,122→18,088, money expenditure 12,155→14,823, net income 16,649→21,606.
+const fC=18088/15122,fM=14823/12155,fI=21606/16649;
+const CBS={
+  rows:[
+    {n:'סופר ומזון',i:'🛒',c:['c2'],v:(2627-449+634)*fC,note:'מזון כולל פירות וירקות, בלי ארוחות בחוץ'},
+    {n:'דיור – שכירות ומשכנתא',i:'🏠',c:['c1'],v:1148*fC+1599*fM,note:'ממוצע של כל המשפחות, כולל בעלי דירה ללא משכנתא – לכן נמוך ממה שמשלמת משפחה עם משכנתא או בשכירות'},
+    {n:'רכב ותחבורה',i:'🚗',c:['c5'],v:(2401+43)*fC,note:'דלק, ביטוח רכב, תחזוקה, רכישת רכב ותחבורה ציבורית'},
+    {n:'ילדים וחינוך',i:'🧸',c:['c6'],v:1295*fC,note:'שירותי חינוך: גנים, צהרונים, חוגים ושכר לימוד'},
+    {n:'חשבונות הבית',i:'💡',c:['c3'],v:(176+502+500)*fC,note:'חשמל, גז, מים וארנונה'},
+    {n:'מסעדות ובילויים',i:'🍽️',c:['c9'],v:(449+298+201)*fC,note:'ארוחות בחוץ, תרבות ובידור, נופש וטיולים בארץ'},
+    {n:'בריאות',i:'💊',c:['c7'],v:(1098-401)*fC,note:'ללא ביטוחי בריאות'},
+    {n:'קניות לבית',i:'🛋️',c:['c11'],v:753*fC,note:'ריהוט, מוצרי חשמל וכלי בית'},
+    {n:'ביגוד והנעלה',i:'👕',c:['c10'],v:671*fC},
+    {n:'תקשורת',i:'📱',c:['c4'],v:(353+72)*fC,note:'טלפון, אינטרנט וטלוויזיה'},
+    {n:'חופשות בחו"ל',i:'✈️',c:['c13'],v:227*fC},
+  ],
+  income:21238*fI, spend:(14663+1599)*fM,
+};
+CBS.left=CBS.income-CBS.spend;
+function famStats(n){
+  const months=[];for(let i=0;i<n;i++)months.push(addMonth(UI.month,-i));
+  const used=months.filter(m=>monthTx(m).length);const k=used.length;
+  const out={k,cat:{},inc:0,exp:0};if(!k)return out;
+  for(const m of used)for(const t of monthTx(m)){
+    if(t.type==='income')out.inc+=+t.amount;
+    else{out.cat[t.catId]=(out.cat[t.catId]||0)+(+t.amount);if(t.catId!=='c14')out.exp+=+t.amount}}
+  for(const id in out.cat)out.cat[id]/=k;out.inc/=k;out.exp/=k;out.left=out.inc-out.exp;return out;
+}
+function cmpDiff(fam,avg,goodHigh){
+  if(!avg)return'';if(!fam&&!goodHigh)return'<span class="muted">לא נרשמו הוצאות</span>';const p=(fam-avg)/avg*100;
+  if(Math.abs(p)<5)return'<span class="muted">כמו הממוצע</span>';
+  const above=p>0,good=goodHigh?above:!above;
+  return `<span class="${good?'inc':'bad'}">${Math.round(Math.abs(p))}% ${above?'מעל הממוצע':'מתחת לממוצע'}</span>`;
+}
+function cmpRow(icon,name,fam,avg,note,goodHigh){
+  const mx=Math.max(fam,avg,1);
+  return `<div class="cmp"><div class="top"><span class="n">${icon} ${esc(name)}</span><span class="d">${cmpDiff(fam,avg,goodHigh)}</span></div>
+   <div class="bars"><div class="b"><i class="fam" style="width:${fam/mx*100}%"></i></div><div class="b"><i class="avg" style="width:${avg/mx*100}%"></i></div></div>
+   <div class="sub"><span>אנחנו: <b>${money(fam)}</b></span><span>ממוצע: <b>${money(avg)}</b></span></div>${note?`<div class="note2">${esc(note)}</div>`:''}</div>`;
+}
+function cmpCard(){
+  const f=famStats(3);if(!f.k)return'';
+  const food=CBS.rows[0],home=CBS.rows[1];
+  const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
+  const rate=x=>f.inc?Math.round(x/f.inc*100)+'%':'—';
+  return `<div class="card"><h2>📊 אנחנו מול משפחה ממוצעת <button class="linkbtn" data-act="compare">להשוואה המלאה</button></h2>
+   <p class="note" style="margin:-4px 0 6px">משפחה בת 4 נפשות בישראל · ${f.k>1?`ממוצע ${f.k} החודשים האחרונים`:'החודש'}</p>
+   ${cmpRow(food.i,food.n,fv(food),food.v)}
+   ${cmpRow(home.i,home.n,fv(home),home.v)}
+   ${f.inc?cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),CBS.left,`אצלנו ${rate(f.left)} מההכנסה · בממוצע ${Math.round(CBS.left/CBS.income*100)}%`,true):''}
+  </div>`;
+}
+function openCompare(){
+  const st={n:3};
+  const draw=sh=>{
+    const f=famStats(st.n);const fv=r=>r.c.reduce((s,id)=>s+(f.cat[id]||0),0);
+    sh.querySelector('#cmpbody').innerHTML=!f.k?'<div class="empty"><div class="big">📭</div>אין עדיין נתונים לתקופה הזו</div>':`
+     <p class="note">${st.n===1?monthName(UI.month):`ממוצע חודשי של ${f.k} חודשים עם נתונים, עד ${monthName(UI.month)}`}</p>
+     <div class="card" style="background:var(--bg);box-shadow:none">
+      ${cmpRow('💰','הכנסה נטו',f.inc,CBS.income,'',true)}
+      ${cmpRow('🧾','סך ההוצאות',f.exp,CBS.spend,'כולל החזר משכנתא, בלי הפקדות לחיסכון')}
+      ${cmpRow('🐷','נשאר לחיסכון',Math.max(f.left,0),CBS.left,f.inc?`אצלנו ${Math.round(f.left/f.inc*100)}% מההכנסה · בממוצע ${Math.round(CBS.left/CBS.income*100)}%`:'',true)}
+     </div>
+     <div class="daylabel">לפי קטגוריה</div>
+     ${CBS.rows.map(r=>cmpRow(r.i,r.n,fv(r),r.v,r.note)).join('')}`;
+  };
+  openSheet(`<h3>אנחנו מול הממוצע<button data-close>✕</button></h3>
+   <p class="note" style="margin-top:0">השוואה להוצאה החודשית הממוצעת של משק בית בן 4 נפשות בישראל.</p>
+   ${segHTML('n',[['1','החודש'],['3','3 חודשים'],['12','שנה']],'3')}
+   <div class="keys" style="margin:10px 0 0"><span><b style="background:var(--brand)"></b>אנחנו</span><span><b style="background:var(--muted)"></b>ממוצע ארצי</span></div>
+   <div id="cmpbody"></div>
+   <p class="note" style="margin-top:16px">מקור: הלמ"ס, סקר הוצאות משק הבית 2021 (לוח 5, משקי בית של 4 נפשות), מותאם לרמת 2023 לפי השינוי בממוצע הארצי בסקר 2023. מאז עלו המחירים בעוד כמה אחוזים. הנתון הוא לכל משקי הבית בני 4 נפשות, לא רק זוג עם 2 ילדים. ההשוואה תלויה בכך שהתנועות שלכם מסווגות לקטגוריות המתאימות.</p>`,sh=>{
+    wireSegs(sh,st,()=>{st.n=+st.n;draw(sh)});draw(sh)});
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const v=e.target.closest('[data-view]');if(v&&!e.target.closest('.sheet')){UI.view=v.dataset.view;if(UI.view!=='tx')UI.fcat=null;render();scrollTo(0,0);return}
@@ -686,6 +775,7 @@ document.addEventListener('click',e=>{
     case 'export':exportSync();break;
     case 'import':$('#importfile').click();break;
     case 'csv':exportCSV();break;
+    case 'compare':openCompare();break;
     case 'xls':$('#xlsfile').click();break;
     case 'wipe':if(confirm('למחוק את כל הנתונים מהטלפון הזה? מומלץ לשלוח קודם קובץ סנכרון.')&&confirm('בטוח? לא ניתן לבטל.')){localStorage.removeItem(LS_KEY);localStorage.removeItem(LOCAL_KEY);load();render();openSetup()}break;
   }
